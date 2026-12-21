@@ -1,0 +1,87 @@
+# 适配 2C4G 云服务器的轻量部署编排
+# 常驻内存预估：PG ~200MB + Redis ~30MB + Backend ~450MB + Nginx ~25MB ≈ 700MB
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: shortverse-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-shortverse}
+      POSTGRES_USER: ${POSTGRES_USER:-shortverse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_strong_password}
+      TZ: Asia/Shanghai
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=128MB"
+      - "-c"
+      - "work_mem=4MB"
+      - "-c"
+      - "maintenance_work_mem=64MB"
+      - "-c"
+      - "max_connections=50"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-shortverse} -d ${POSTGRES_DB:-shortverse}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 512m
+
+  redis:
+    image: redis:7-alpine
+    container_name: shortverse-redis
+    restart: unless-stopped
+    command: redis-server --maxmemory 64mb --maxmemory-policy allkeys-lru --appendonly no
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    mem_limit: 96m
+
+  backend:
+    image: eclipse-temurin:21-jre-alpine
+    container_name: shortverse-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPTS: "-Xms256m -Xmx512m -XX:+UseG1GC -XX:MaxMetaspaceSize=160m"
+    volumes:
+      # 本地提前打包好 app.jar 上传到 ./deploy/app.jar，不在 2C4G 服务器上执行 Maven 编译
+      - ./deploy/app.jar:/app/app.jar:ro
+    command: sh -c "java $JAVA_OPTS -jar /app/app.jar"
+    expose:
+      - "8080"
+    mem_limit: 768m
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: shortverse-nginx
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${WEB_PORT:-80}:80"
+    volumes:
+      # 本地提前打包好 React dist/ 上传到 ./deploy/dist
+      - ./deploy/dist:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    mem_limit: 64m
+
+volumes:
+  pg_data:
