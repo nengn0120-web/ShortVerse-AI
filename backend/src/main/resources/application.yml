@@ -1,0 +1,56 @@
+server:
+  port: ${BACKEND_PORT:8081}
+
+spring:
+  application:
+    name: shortverse-backend
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${POSTGRES_DB:vector_db}
+    username: ${POSTGRES_USER:vector_user}
+    password: ${POSTGRES_PASSWORD:Lrj0020.}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 10000
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3000ms
+      lettuce:
+        pool:
+          max-active: 10
+          max-idle: 5
+          min-idle: 1
+    config:
+      import:
+          0: optional:file:./.env[.properties]
+          1: optional:file:../.env[.properties]
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: auto
+
+shortverse:
+  jwt:
+    secret: ${JWT_SECRET:change_me_to_a_random_secret_key_at_least_32_chars}
+    expire-hours: ${JWT_EXPIRE_HOURS:168}
+  ai:
+    llm:
+      base-url: ${LLM_BASE_URL:https://open.bigmodel.cn/api/paas/v4}
+      model: ${LLM_MODEL:glm-4.7-flash}
+      api-key: ${LLM_API_KEY:}
+    embed:
+      enabled: ${SEARCH_VECTOR_ENABLED:false}
+      base-url: ${EMBED_BASE_URL:https://api.siliconflow.cn/v1}
+      model: ${EMBED_MODEL:BAAI/bge-large-zh-v1.5}
+      api-key: ${EMBED_API_KEY:}
+    limit:
+      daily-per-user: ${AI_DAILY_LIMIT_PER_USER:20}
+      daily-per-ip: ${AI_DAILY_LIMIT_PER_IP:50}
+    mock-fallback: ${AI_MOCK_FALLBACK:false}
