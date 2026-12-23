@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuthStore } from '../stores/useAuthStore'
+import type { ApiResult } from '../types'
 
 interface StreamState {
   text: string
@@ -25,6 +26,12 @@ export function useSseStream() {
     setState((prev) => ({ ...prev, isStreaming: false }))
   }, [])
 
+  const reset = useCallback(() => {
+    abortRef.current?.abort()
+    abortRef.current = null
+    setState({ text: '', isStreaming: false, error: null })
+  }, [])
+
   const start = useCallback(async (url: string, body: Record<string, unknown>) => {
     abortRef.current?.abort()
     const controller = new AbortController()
@@ -43,6 +50,15 @@ export function useSseStream() {
         body: JSON.stringify(body),
         signal: controller.signal,
       })
+
+      const contentType = response.headers.get('content-type') ?? ''
+      if (contentType.includes('application/json')) {
+        const errBody = (await response.json()) as ApiResult<unknown>
+        if (errBody.code === 40100) {
+          useAuthStore.getState().logout()
+        }
+        throw new Error(errBody.message || `请求被拒绝 (${errBody.code})`)
+      }
 
       if (!response.ok || !response.body) {
         throw new Error(`流式请求失败 (${response.status})`)
@@ -95,5 +111,5 @@ export function useSseStream() {
     }
   }, [])
 
-  return { ...state, start, stop }
+  return { ...state, start, stop, reset }
 }

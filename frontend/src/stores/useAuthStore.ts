@@ -4,8 +4,12 @@ import type { UserInfo } from '../types'
 interface AuthState {
   token: string | null
   user: UserInfo | null
+  authModalOpen: boolean
   setAuth: (token: string, user: UserInfo) => void
+  setUser: (user: UserInfo) => void
   updateCoinBalance: (coinBalance: number) => void
+  openAuthModal: () => void
+  closeAuthModal: () => void
   logout: () => void
 }
 
@@ -24,10 +28,15 @@ function loadSavedUser(): UserInfo | null {
 export const useAuthStore = create<AuthState>((set) => ({
   token: localStorage.getItem(TOKEN_KEY),
   user: loadSavedUser(),
+  authModalOpen: false,
   setAuth: (token, user) => {
     localStorage.setItem(TOKEN_KEY, token)
     localStorage.setItem(USER_KEY, JSON.stringify(user))
-    set({ token, user })
+    set({ token, user, authModalOpen: false })
+  },
+  setUser: (user) => {
+    localStorage.setItem(USER_KEY, JSON.stringify(user))
+    set({ user })
   },
   updateCoinBalance: (coinBalance) =>
     set((state) => {
@@ -36,6 +45,8 @@ export const useAuthStore = create<AuthState>((set) => ({
       localStorage.setItem(USER_KEY, JSON.stringify(updatedUser))
       return { user: updatedUser }
     }),
+  openAuthModal: () => set({ authModalOpen: true }),
+  closeAuthModal: () => set({ authModalOpen: false }),
   logout: () => {
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)

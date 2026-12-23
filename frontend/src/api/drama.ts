@@ -1,11 +1,33 @@
 import request from './request'
-import type { ApiResult, Drama, Episode } from '../types'
+import type {
+  ApiResult,
+  Drama,
+  DramaDetail,
+  FavoriteResponse,
+  UnlockResponse,
+} from '../types'
 
 export const fetchCategories = () =>
   request.get<never, ApiResult<string[]>>('/dramas/categories')
 
-export const fetchDramas = (params?: { category?: string; keyword?: string }) =>
-  request.get<never, ApiResult<Drama[]>>('/dramas', { params })
+export const fetchDramas = (params?: {
+  category?: string
+  keyword?: string
+  page?: number
+  size?: number
+}) => request.get<never, ApiResult<Drama[]>>('/dramas', { params })
 
 export const fetchDramaDetail = (dramaId: number) =>
-  request.get<never, ApiResult<{ drama: Drama; episodes: Episode[] }>>(`/dramas/${dramaId}`)
+  request.get<never, ApiResult<DramaDetail>>(`/dramas/${dramaId}`)
+
+export const unlockEpisode = (episodeId: number) =>
+  request.post<never, ApiResult<UnlockResponse>>(`/episodes/${episodeId}/unlock`)
+
+export const reportWatchProgress = (payload: {
+  dramaId: number
+  episodeId: number
+  progressSec: number
+}) => request.post<never, ApiResult<null>>('/watch/progress', payload)
+
+export const toggleFavoriteDrama = (dramaId: number) =>
+  request.post<never, ApiResult<FavoriteResponse>>(`/watch/favorite/${dramaId}`)

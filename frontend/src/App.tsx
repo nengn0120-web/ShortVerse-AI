@@ -1,8 +1,12 @@
+import { useEffect } from 'react'
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom'
 import { Compass, User } from 'lucide-react'
+import { fetchCurrentUser } from './api/auth'
+import { AuthModal } from './components/AuthModal'
 import { DiscoverPage } from './pages/DiscoverPage'
-import { PlayerPage } from './pages/PlayerPage'
 import { MyPage } from './pages/MyPage'
+import { PlayerPage } from './pages/PlayerPage'
+import { useAuthStore } from './stores/useAuthStore'
 
 function BottomNav() {
   const { pathname } = useLocation()
@@ -33,6 +37,24 @@ function BottomNav() {
 }
 
 export default function App() {
+  const token = useAuthStore((s) => s.token)
+  const setUser = useAuthStore((s) => s.setUser)
+
+  useEffect(() => {
+    if (!token) return
+    let cancelled = false
+    fetchCurrentUser()
+      .then((res) => {
+        if (!cancelled) setUser(res.data)
+      })
+      .catch(() => {
+        // 40100 已在 axios 拦截器中自动清理登录态
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [token, setUser])
+
   return (
     <BrowserRouter>
       <div className="min-h-screen bg-neutral-950 text-white">
@@ -42,6 +64,7 @@ export default function App() {
           <Route path="/my" element={<MyPage />} />
         </Routes>
         <BottomNav />
+        <AuthModal />
       </div>
     </BrowserRouter>
   )

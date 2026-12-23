@@ -1,22 +1,34 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Play, Sparkles } from 'lucide-react'
+import { Coins, Search, Sparkles, X } from 'lucide-react'
+import { aiSearchDramas } from '../api/ai'
 import { fetchCategories, fetchDramas } from '../api/drama'
-import { resolveMediaUrl, type Drama } from '../types'
+import { DramaCard } from '../components/DramaCard'
+import { useAuthStore } from '../stores/useAuthStore'
+import type { AiSearchItem, Drama } from '../types'
+
+const QUICK_PROMPTS = ['节奏快 女主清醒 复仇', '甜宠 闪婚 强反转', '悬疑 豪门 商战']
 
 export function DiscoverPage() {
+  const user = useAuthStore((s) => s.user)
+  const openAuthModal = useAuthStore((s) => s.openAuthModal)
+
   const [categories, setCategories] = useState<string[]>(['全部'])
   const [activeCategory, setActiveCategory] = useState('全部')
   const [dramas, setDramas] = useState<Drama[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const [searchInput, setSearchInput] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState<string | null>(null)
+  const [aiMode, setAiMode] = useState<string | null>(null)
+  const [aiItems, setAiItems] = useState<AiSearchItem[] | null>(null)
+
   useEffect(() => {
     fetchCategories()
       .then((res) => setCategories(res.data))
-      .catch(() => {
-        // 忽略分类接口失败，保留默认“全部”
-      })
+      .catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -38,74 +50,176 @@ export function DiscoverPage() {
     }
   }, [activeCategory])
 
+  const clearAiSearch = () => {
+    setSearchInput('')
+    setAiItems(null)
+    setAiMode(null)
+    setAiError(null)
+  }
+
+  const runAiSearch = async (queryText: string) => {
+    const trimmed = queryText.trim()
+    if (!trimmed) {
+      clearAiSearch()
+      return
+    }
+    setAiLoading(true)
+    setAiError(null)
+    try {
+      const res = await aiSearchDramas(trimmed)
+      setAiMode(res.data.mode)
+      setAiItems(res.data.items)
+    } catch (err) {
+      setAiError((err as Error).message || 'AI 搜剧失败，请稍后重试')
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  const handleSearchSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    void runAiSearch(searchInput)
+  }
+
   return (
-    <div className="mx-auto max-w-md px-4 pb-20 pt-5">
+    <div className="mx-auto max-w-md px-4 pb-24 pt-5">
       <header className="mb-4 flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight">ShortVerse AI</h1>
-          <p className="text-xs text-neutral-400">海外竖屏短剧 · AI 本地化体验</p>
+          <p className="text-xs text-neutral-400">海外竖屏短剧 · AI 搜剧与本地化工坊</p>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-300">
-          <Sparkles className="h-3.5 w-3.5" />
-          MVP 骨架
-        </span>
+        {user ? (
+          <Link
+            to="/my"
+            className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-300 ring-1 ring-amber-400/20"
+          >
+            <Coins className="h-3.5 w-3.5" />
+            {user.coinBalance}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={openAuthModal}
+            className="rounded-full bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-600"
+          >
+            登录 / 体验
+          </button>
+        )}
       </header>
 
-      <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
-        {categories.map((cat) => (
+      <form onSubmit={handleSearchSubmit} className="mb-2.5 flex items-center gap-2">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="AI 语义搜剧：如“女主清醒 复仇强反转”"
+            className="w-full rounded-xl border border-white/10 bg-neutral-900 py-2.5 pl-9 pr-8 text-xs text-white placeholder-neutral-500 outline-none focus:border-rose-500"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={clearAiSearch}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white"
+              aria-label="清空搜索"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+        <button
+          type="submit"
+          disabled={aiLoading}
+          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 px-3.5 py-2.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          {aiLoading ? '搜索中' : 'AI搜剧'}
+        </button>
+      </form>
+
+      <div className="mb-4 flex gap-1.5 overflow-x-auto pb-1">
+        {QUICK_PROMPTS.map((prompt) => (
           <button
-            key={cat}
-            onClick={() => setActiveCategory(cat)}
-            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-              activeCategory === cat
-                ? 'bg-rose-500 text-white'
-                : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
-            }`}
+            key={prompt}
+            type="button"
+            onClick={() => {
+              setSearchInput(prompt)
+              void runAiSearch(prompt)
+            }}
+            className="shrink-0 rounded-full border border-white/10 bg-neutral-900/90 px-2.5 py-1 text-[11px] text-neutral-300 hover:border-rose-500/50 hover:text-white"
           >
-            {cat}
+            ✨ {prompt}
           </button>
         ))}
       </div>
 
-      {loading && <div className="py-12 text-center text-sm text-neutral-400">正在加载短剧...</div>}
-
-      {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-200">
-          {error}（请确认后端已启动，且 PostgreSQL 已执行 init.sql 与 seed.sql）
+      {aiError && (
+        <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+          {aiError}
         </div>
       )}
 
-      {!loading && !error && (
-        <div className="grid grid-cols-2 gap-3">
-          {dramas.map((drama) => (
-            <Link
-              key={drama.id}
-              to={`/play/${drama.id}`}
-              className="group overflow-hidden rounded-xl bg-neutral-900 ring-1 ring-white/5 transition hover:ring-rose-500/50"
+      {aiItems !== null ? (
+        <section>
+          <div className="mb-3 flex items-center justify-between">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-300">
+              <Sparkles className="h-3 w-3" />
+              {aiMode === 'llm_rerank' ? 'AI 语义精选推荐' : '关键词匹配推荐'}（{aiItems.length} 部）
+            </span>
+            <button
+              type="button"
+              onClick={clearAiSearch}
+              className="text-xs text-neutral-400 hover:text-white"
             >
-              <div className="relative aspect-[3/4] w-full overflow-hidden bg-neutral-800">
-                <img
-                  src={resolveMediaUrl(drama.coverUrl)}
-                  alt={drama.title}
-                  className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none'
-                  }}
-                />
-                <div className="absolute inset-0 flex items-end bg-gradient-to-t from-black/80 via-black/10 to-transparent p-2.5">
-                  <span className="inline-flex items-center gap-1 rounded bg-black/50 px-1.5 py-0.5 text-[10px] text-white/90">
-                    <Play className="h-2.5 w-2.5 fill-current" />
-                    {drama.totalEpisodes} 集
-                  </span>
-                </div>
-              </div>
-              <div className="p-2.5">
-                <h2 className="line-clamp-1 text-sm font-semibold text-white">{drama.title}</h2>
-                <p className="mt-1 line-clamp-1 text-[11px] text-neutral-400">{drama.tags}</p>
-              </div>
-            </Link>
-          ))}
-        </div>
+              返回全部短剧
+            </button>
+          </div>
+          {aiItems.length === 0 ? (
+            <div className="rounded-xl bg-neutral-900 py-10 text-center text-xs text-neutral-400">
+              暂未找到匹配短剧，换个描述试试吧
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              {aiItems.map(({ drama, reason }) => (
+                <DramaCard key={drama.id} drama={drama} reason={reason} />
+              ))}
+            </div>
+          )}
+        </section>
+      ) : (
+        <>
+          <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setActiveCategory(cat)}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                  activeCategory === cat
+                    ? 'bg-rose-500 text-white'
+                    : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          {loading && <div className="py-12 text-center text-sm text-neutral-400">正在加载短剧...</div>}
+          {error && (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-200">
+              {error}（请确认后端已启动且数据库正常）
+            </div>
+          )}
+          {!loading && !error && (
+            <div className="grid grid-cols-2 gap-3">
+              {dramas.map((drama) => (
+                <DramaCard key={drama.id} drama={drama} />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   )

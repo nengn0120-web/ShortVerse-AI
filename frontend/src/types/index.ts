@@ -31,6 +31,49 @@ export interface Episode {
   unlocked?: boolean
 }
 
+export interface DramaDetail {
+  drama: Drama
+  episodes: Episode[]
+  isFavorite: boolean
+}
+
+export interface UnlockResponse {
+  episodeId: number
+  unlocked: boolean
+  coinBalance: number
+  videoUrl: string
+}
+
+export interface FavoriteResponse {
+  dramaId: number
+  isFavorite: boolean
+}
+
+export interface WatchHistoryItem {
+  dramaId: number
+  dramaTitle: string
+  coverUrl: string
+  category: string
+  episodeId: number
+  episodeNo: number
+  episodeTitle: string
+  progressSec: number
+  isFavorite: boolean
+  watchedAt: string
+}
+
+export interface UnlockRecordItem {
+  id: number
+  dramaId: number
+  dramaTitle: string
+  coverUrl: string
+  episodeId: number
+  episodeNo: number
+  episodeTitle: string
+  coinsSpent: number
+  createdAt: string
+}
+
 export interface UserInfo {
   id: number
   username: string
@@ -38,6 +81,29 @@ export interface UserInfo {
   isGuest: boolean
   coinBalance: number
 }
+
+export interface AuthResponse {
+  token: string
+  user: UserInfo
+}
+
+export interface AiSearchItem {
+  drama: Drama
+  reason: string
+}
+
+export interface AiSearchResponse {
+  mode: string
+  items: AiSearchItem[]
+}
+
+export interface AiQuota {
+  remaining: number
+  dailyLimit: number
+}
+
+export type LocalizeTargetLang = 'en-US' | 'es-ES' | 'id-ID'
+export type LocalizeStyle = 'viral' | 'natural'
 
 export const resolveMediaUrl = (path?: string): string => {
   if (!path) return ''
