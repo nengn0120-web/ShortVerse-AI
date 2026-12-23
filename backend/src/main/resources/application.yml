@@ -23,10 +23,10 @@ spring:
           max-active: 10
           max-idle: 5
           min-idle: 1
-    config:
+  config:
       import:
-          0: optional:file:./.env[.properties]
-          1: optional:file:../.env[.properties]
+          - optional:file:./.env[.properties]
+          - optional:file:../.env[.properties]
 
 mybatis-plus:
   configuration:
