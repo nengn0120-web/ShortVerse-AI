@@ -17,6 +17,13 @@ node_modules/
 dist/
 dist-ssr/
 *.local
+*.tsbuildinfo
+
+# 本地大体积剧集视频素材（上云请走对象存储 / CDN，勿提交至 Git）
+frontend/public/videos/drama-*/
+
+# 本地打包待上传云服务器的产物目录
+deploy/
 
 # IDE & OS
 .idea/

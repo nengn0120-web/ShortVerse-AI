@@ -1,21 +1,31 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Coins, Search, Sparkles, X } from 'lucide-react'
+import { CalendarCheck2, Coins, Play, Search, Sparkles, X } from 'lucide-react'
 import { aiSearchDramas } from '../api/ai'
+import { fetchWatchHistory } from '../api/auth'
 import { fetchCategories, fetchDramas } from '../api/drama'
+import { CheckInModal } from '../components/CheckInModal'
 import { DramaCard } from '../components/DramaCard'
 import { useAuthStore } from '../stores/useAuthStore'
-import type { AiSearchItem, Drama } from '../types'
+import {
+  resolveMediaUrl,
+  type AiSearchItem,
+  type Drama,
+  type WatchHistoryItem,
+} from '../types'
 
 const QUICK_PROMPTS = ['节奏快 女主清醒 复仇', '甜宠 闪婚 强反转', '悬疑 豪门 商战']
 
 export function DiscoverPage() {
   const user = useAuthStore((s) => s.user)
+  const token = useAuthStore((s) => s.token)
   const openAuthModal = useAuthStore((s) => s.openAuthModal)
 
   const [categories, setCategories] = useState<string[]>(['全部'])
   const [activeCategory, setActiveCategory] = useState('全部')
   const [dramas, setDramas] = useState<Drama[]>([])
+  const [latestWatch, setLatestWatch] = useState<WatchHistoryItem | null>(null)
+  const [checkInOpen, setCheckInOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -30,6 +40,22 @@ export function DiscoverPage() {
       .then((res) => setCategories(res.data))
       .catch(() => {})
   }, [])
+
+  useEffect(() => {
+    if (!token) {
+      setLatestWatch(null)
+      return
+    }
+    let cancelled = false
+    fetchWatchHistory()
+      .then((res) => {
+        if (!cancelled) setLatestWatch(res.data[0] ?? null)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [token])
 
   useEffect(() => {
     let cancelled = false
@@ -83,28 +109,38 @@ export function DiscoverPage() {
 
   return (
     <div className="mx-auto max-w-md px-4 pb-24 pt-5">
-      <header className="mb-4 flex items-center justify-between">
+      <header className="mb-4 flex items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-bold tracking-tight">ShortVerse AI</h1>
-          <p className="text-xs text-neutral-400">海外竖屏短剧 · AI 搜剧与本地化工坊</p>
+          <p className="text-xs text-neutral-400">海外竖屏短剧 · AI 搜剧与多语字幕</p>
         </div>
-        {user ? (
-          <Link
-            to="/my"
-            className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-300 ring-1 ring-amber-400/20"
-          >
-            <Coins className="h-3.5 w-3.5" />
-            {user.coinBalance}
-          </Link>
-        ) : (
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={openAuthModal}
-            className="rounded-full bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-600"
+            onClick={() => setCheckInOpen(true)}
+            className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/20"
           >
-            登录 / 体验
+            <CalendarCheck2 className="h-3.5 w-3.5" />
+            签到
           </button>
-        )}
+          {user ? (
+            <Link
+              to="/my"
+              className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-300 ring-1 ring-amber-400/20"
+            >
+              <Coins className="h-3.5 w-3.5" />
+              {user.coinBalance}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={openAuthModal}
+              className="rounded-full bg-rose-500 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-600"
+            >
+              登录
+            </button>
+          )}
+        </div>
       </header>
 
       <form onSubmit={handleSearchSubmit} className="mb-2.5 flex items-center gap-2">
@@ -138,7 +174,7 @@ export function DiscoverPage() {
         </button>
       </form>
 
-      <div className="mb-4 flex gap-1.5 overflow-x-auto pb-1">
+      <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1">
         {QUICK_PROMPTS.map((prompt) => (
           <button
             key={prompt}
@@ -154,6 +190,30 @@ export function DiscoverPage() {
         ))}
       </div>
 
+      {latestWatch && aiItems === null && (
+        <Link
+          to={`/play/${latestWatch.dramaId}?ep=${latestWatch.episodeNo}`}
+          className="mb-4 flex items-center gap-3 rounded-2xl border border-white/10 bg-neutral-900/90 p-2.5 transition hover:border-rose-500/40"
+        >
+          <img
+            src={resolveMediaUrl(latestWatch.coverUrl)}
+            alt={latestWatch.dramaTitle}
+            className="h-12 w-9 shrink-0 rounded-lg bg-neutral-800 object-cover"
+          />
+          <div className="min-w-0 flex-1">
+            <div className="text-[10px] font-medium text-amber-300">继续观看</div>
+            <div className="truncate text-xs font-semibold text-white">{latestWatch.dramaTitle}</div>
+            <div className="truncate text-[11px] text-neutral-400">
+              上次看到第 {latestWatch.episodeNo} 集 · {latestWatch.progressSec}s
+            </div>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-500 px-3 py-1 text-[11px] font-semibold text-white">
+            <Play className="h-3 w-3 fill-current" />
+            续播
+          </span>
+        </Link>
+      )}
+
       {aiError && (
         <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
           {aiError}
@@ -167,11 +227,7 @@ export function DiscoverPage() {
               <Sparkles className="h-3 w-3" />
               {aiMode === 'llm_rerank' ? 'AI 语义精选推荐' : '关键词匹配推荐'}（{aiItems.length} 部）
             </span>
-            <button
-              type="button"
-              onClick={clearAiSearch}
-              className="text-xs text-neutral-400 hover:text-white"
-            >
+            <button type="button" onClick={clearAiSearch} className="text-xs text-neutral-400 hover:text-white">
               返回全部短剧
             </button>
           </div>
@@ -221,6 +277,8 @@ export function DiscoverPage() {
           )}
         </>
       )}
+
+      <CheckInModal open={checkInOpen} onClose={() => setCheckInOpen(false)} />
     </div>
   )
 }

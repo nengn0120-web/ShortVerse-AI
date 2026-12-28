@@ -105,6 +105,18 @@ export interface AiQuota {
 export type LocalizeTargetLang = 'en-US' | 'es-ES' | 'id-ID'
 export type LocalizeStyle = 'viral' | 'natural'
 
+export interface SubtitleCue {
+  startSec: number
+  endSec: number
+  text: string
+}
+
+export interface SubtitleTrack {
+  lang: string
+  label: string
+  cues: SubtitleCue[]
+}
+
 export const resolveMediaUrl = (path?: string): string => {
   if (!path) return ''
   if (path.startsWith('http://') || path.startsWith('https://')) return path

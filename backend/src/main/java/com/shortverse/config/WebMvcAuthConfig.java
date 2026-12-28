@@ -19,6 +19,7 @@ public class WebMvcAuthConfig implements WebMvcConfigurer {
                         "/api/auth/me",
                         "/api/user/**",
                         "/api/episodes/*/unlock",
+                        "/api/episodes/*/subtitles/save",
                         "/api/watch/**",
                         "/api/ai/stream/**"
                 );

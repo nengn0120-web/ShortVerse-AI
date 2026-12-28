@@ -7,7 +7,7 @@ spring:
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${POSTGRES_DB:vector_db}
     username: ${POSTGRES_USER:vector_user}
-    password: ${POSTGRES_PASSWORD:Lrj0020.}
+    password: ${POSTGRES_PASSWORD:change_me_strong_password}
     hikari:
       maximum-pool-size: 10
       minimum-idle: 2

@@ -1,14 +1,23 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, Globe2, RotateCcw, Sparkles, Square, X } from 'lucide-react'
+import { Check, Copy, Globe2, RotateCcw, Sparkles, Square, Subtitles, X } from 'lucide-react'
 import { fetchAiQuota } from '../api/ai'
+import { saveEpisodeSubtitles } from '../api/drama'
 import { useSseStream } from '../hooks/useSseStream'
 import { useAuthStore } from '../stores/useAuthStore'
-import type { AiQuota, Episode, LocalizeStyle, LocalizeTargetLang } from '../types'
+import type {
+  AiQuota,
+  Episode,
+  LocalizeStyle,
+  LocalizeTargetLang,
+  SubtitleTrack,
+} from '../types'
 
 interface AiLocalizeDrawerProps {
   open: boolean
   dramaTitle: string
   episode: Episode | null
+  videoDurationSec?: number
+  onSubtitleApplied?: (track: SubtitleTrack) => void
   onClose: () => void
 }
 
@@ -27,6 +36,8 @@ export function AiLocalizeDrawer({
   open,
   dramaTitle,
   episode,
+  videoDurationSec,
+  onSubtitleApplied,
   onClose,
 }: AiLocalizeDrawerProps) {
   const token = useAuthStore((s) => s.token)
@@ -37,6 +48,8 @@ export function AiLocalizeDrawer({
   const [style, setStyle] = useState<LocalizeStyle>('viral')
   const [quota, setQuota] = useState<AiQuota | null>(null)
   const [copied, setCopied] = useState(false)
+  const [savingSub, setSavingSub] = useState(false)
+  const [subNotice, setSubNotice] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) {
@@ -48,9 +61,7 @@ export function AiLocalizeDrawer({
       .then((res) => {
         if (!cancelled) setQuota(res.data)
       })
-      .catch(() => {
-        // 配额查询失败不阻塞抽屉展示
-      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
@@ -58,6 +69,7 @@ export function AiLocalizeDrawer({
 
   useEffect(() => {
     reset()
+    setSubNotice(null)
   }, [episode?.id, reset])
 
   if (!open || !episode) return null
@@ -68,6 +80,7 @@ export function AiLocalizeDrawer({
       return
     }
     setCopied(false)
+    setSubNotice(null)
     await start('/api/ai/stream/localize', {
       episodeId: episode.id,
       targetLang,
@@ -76,6 +89,29 @@ export function AiLocalizeDrawer({
     fetchAiQuota()
       .then((res) => setQuota(res.data))
       .catch(() => {})
+  }
+
+  const handleApplySubtitles = async () => {
+    if (!token) {
+      openAuthModal()
+      return
+    }
+    if (!text) return
+    setSavingSub(true)
+    setSubNotice(null)
+    try {
+      const res = await saveEpisodeSubtitles(episode.id, {
+        lang: targetLang,
+        rawText: text,
+        durationSec: videoDurationSec && videoDurationSec > 5 ? Math.round(videoDurationSec) : undefined,
+      })
+      onSubtitleApplied?.(res.data)
+      setSubNotice(`已生成 ${res.data.cues.length} 条 ${res.data.label} 字幕并载入播放器，关闭抽屉即可观看！`)
+    } catch (err) {
+      setSubNotice((err as Error).message || '载入字幕失败，请稍后重试')
+    } finally {
+      setSavingSub(false)
+    }
   }
 
   const handleCopy = async () => {
@@ -164,7 +200,36 @@ export function AiLocalizeDrawer({
           ))}
         </div>
 
-        <div className="mb-3 flex gap-2">
+        {error && (
+          <div className="mb-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            {error}
+          </div>
+        )}
+
+        {subNotice && (
+          <div className="mb-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+            {subNotice}
+          </div>
+        )}
+
+        <div className="min-h-[210px] flex-1 overflow-y-auto rounded-2xl border border-white/10 bg-neutral-950 p-3.5 text-xs leading-relaxed text-neutral-200">
+          {text ? (
+            <div className="whitespace-pre-wrap break-words">
+              {text}
+              {isStreaming && (
+                <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-rose-400 align-middle" />
+              )}
+            </div>
+          ) : isStreaming ? (
+            <div className="text-neutral-400">AI 编剧正在构思海外地道台词与黄金 3 秒钩子...</div>
+          ) : (
+            <div className="text-neutral-500">
+              选择目标语种与风格后点击「开始流式改写」，完成后可一键载入为本集视频实时字幕。
+            </div>
+          )}
+        </div>
+
+        <div className="mt-3 flex shrink-0 gap-2">
           {isStreaming ? (
             <button
               type="button"
@@ -181,42 +246,30 @@ export function AiLocalizeDrawer({
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 py-2.5 text-xs font-semibold text-white hover:opacity-90"
             >
               {text ? <RotateCcw className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
-              {!token ? '登录后开始 AI 改写' : text ? '重新生成改写' : '开始流式改写'}
+              {!token ? '登录后开始改写' : text ? '重新生成' : '开始流式改写'}
             </button>
           )}
 
           {text && !isStreaming && (
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-neutral-800 px-3 text-xs text-neutral-200 hover:bg-neutral-700"
-            >
-              {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? '已复制' : '复制'}
-            </button>
-          )}
-        </div>
-
-        {error && (
-          <div className="mb-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-            {error}
-          </div>
-        )}
-
-        <div className="min-h-[160px] flex-1 overflow-y-auto rounded-2xl border border-white/10 bg-neutral-950 p-3.5 text-xs leading-relaxed text-neutral-200">
-          {text ? (
-            <div className="whitespace-pre-wrap break-words">
-              {text}
-              {isStreaming && (
-                <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-rose-400 align-middle" />
-              )}
-            </div>
-          ) : isStreaming ? (
-            <div className="text-neutral-400">AI 编剧正在构思海外地道台词与黄金 3 秒钩子...</div>
-          ) : (
-            <div className="text-neutral-500">
-              选择目标语种与风格后点击「开始流式改写」，将基于本集原始中文台词实时生成出海本地化版本。
-            </div>
+            <>
+              <button
+                type="button"
+                onClick={handleApplySubtitles}
+                disabled={savingSub}
+                className="inline-flex items-center gap-1 rounded-xl bg-emerald-500/20 px-3 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-400/30 hover:bg-emerald-500/30 disabled:opacity-50"
+              >
+                <Subtitles className="h-3.5 w-3.5" />
+                {savingSub ? '载入中' : '载入字幕'}
+              </button>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-neutral-800 px-2.5 text-xs text-neutral-200 hover:bg-neutral-700"
+                title="复制全部文本"
+              >
+                {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+              </button>
+            </>
           )}
         </div>
       </div>

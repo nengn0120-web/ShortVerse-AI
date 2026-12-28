@@ -4,6 +4,7 @@ import type {
   Drama,
   DramaDetail,
   FavoriteResponse,
+  SubtitleTrack,
   UnlockResponse,
 } from '../types'
 
@@ -22,6 +23,14 @@ export const fetchDramaDetail = (dramaId: number) =>
 
 export const unlockEpisode = (episodeId: number) =>
   request.post<never, ApiResult<UnlockResponse>>(`/episodes/${episodeId}/unlock`)
+
+export const fetchEpisodeSubtitles = (episodeId: number) =>
+  request.get<never, ApiResult<SubtitleTrack[]>>(`/episodes/${episodeId}/subtitles`)
+
+export const saveEpisodeSubtitles = (
+  episodeId: number,
+  payload: { lang: string; rawText: string; durationSec?: number }
+) => request.post<never, ApiResult<SubtitleTrack>>(`/episodes/${episodeId}/subtitles/save`, payload)
 
 export const reportWatchProgress = (payload: {
   dramaId: number

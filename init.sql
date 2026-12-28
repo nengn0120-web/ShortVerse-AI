@@ -81,3 +81,15 @@ CREATE TABLE IF NOT EXISTS watch_history (
 );
 
 CREATE INDEX IF NOT EXISTS idx_watch_user_time ON watch_history(user_id, watched_at DESC);
+
+-- 6. 分集多语种字幕表（AI 本地化工坊一键落轴保存，C 端播放器实时加载）
+CREATE TABLE IF NOT EXISTS episode_subtitle (
+    id BIGSERIAL PRIMARY KEY,
+    episode_id BIGINT NOT NULL REFERENCES episode(id) ON DELETE CASCADE,
+    lang VARCHAR(16) NOT NULL, -- zh-CN / en-US / es-ES / id-ID
+    cues_json TEXT NOT NULL,   -- JSON 数组: [{"startSec":0.0,"endSec":4.5,"text":"..."}]
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (episode_id, lang)
+);
+
+CREATE INDEX IF NOT EXISTS idx_subtitle_episode_id ON episode_subtitle(episode_id);

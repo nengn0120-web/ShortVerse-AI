@@ -1,16 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Globe2, Heart, Lock, Sparkles } from 'lucide-react'
 import {
   fetchDramaDetail,
+  fetchEpisodeSubtitles,
   reportWatchProgress,
   toggleFavoriteDrama,
 } from '../api/drama'
 import { AiLocalizeDrawer } from '../components/AiLocalizeDrawer'
 import { EpisodeGrid } from '../components/EpisodeGrid'
 import { UnlockModal } from '../components/UnlockModal'
+import { VideoSubtitleBar } from '../components/VideoSubtitleBar'
 import { useAuthStore } from '../stores/useAuthStore'
-import { resolveMediaUrl, type Drama, type Episode, type UnlockResponse } from '../types'
+import {
+  resolveMediaUrl,
+  type Drama,
+  type Episode,
+  type SubtitleTrack,
+  type UnlockResponse,
+} from '../types'
 
 export function PlayerPage() {
   const { dramaId } = useParams()
@@ -25,8 +33,16 @@ export function PlayerPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const [subtitles, setSubtitles] = useState<SubtitleTrack[]>([])
+  const [activeSubLang, setActiveSubLang] = useState<string>('zh-CN')
+  const [currentTime, setCurrentTime] = useState(0)
+  const [videoDurationSec, setVideoDurationSec] = useState<number>(0)
+  const [playbackRate, setPlaybackRate] = useState(1)
+  const [autoPlayNext, setAutoPlayNext] = useState(true)
+
   const [unlockModalOpen, setUnlockModalOpen] = useState(false)
   const [localizeOpen, setLocalizeOpen] = useState(false)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
   const lastReportRef = useRef<number>(0)
 
   const requestedEpNo = Number(searchParams.get('ep') ?? '0')
@@ -64,6 +80,43 @@ export function PlayerPage() {
   const activeEp = episodes.find((ep) => ep.id === activeEpId) ?? null
   const canPlay = Boolean(activeEp && (activeEp.isFree || activeEp.unlocked))
 
+  useEffect(() => {
+    if (!activeEp) {
+      setSubtitles([])
+      return
+    }
+    let cancelled = false
+    setCurrentTime(0)
+    setVideoDurationSec(activeEp.durationSec || 0)
+    fetchEpisodeSubtitles(activeEp.id)
+      .then((res) => {
+        if (cancelled) return
+        setSubtitles(res.data)
+        const foreignTrack = res.data.find((t) => t.lang !== 'zh-CN')
+        setActiveSubLang(foreignTrack ? foreignTrack.lang : 'off')
+      })
+      .catch(() => {
+        if (!cancelled) setSubtitles([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeEp?.id, activeEp?.durationSec])
+
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.playbackRate = playbackRate
+    }
+  }, [playbackRate, activeEp?.id])
+
+  const activeSubtitleText = useMemo(() => {
+    if (activeSubLang === 'off') return ''
+    const track = subtitles.find((t) => t.lang === activeSubLang)
+    if (!track) return ''
+    const cue = track.cues.find((c) => currentTime >= c.startSec && currentTime <= c.endSec)
+    return cue?.text ?? ''
+  }, [subtitles, activeSubLang, currentTime])
+
   const pushProgress = useCallback(
     (progressSec: number, force = false) => {
       if (!token || !drama || !activeEp || !canPlay) return
@@ -84,6 +137,17 @@ export function PlayerPage() {
     setSearchParams({ ep: String(ep.episodeNo) }, { replace: true })
     if (!ep.isFree && !ep.unlocked) {
       setUnlockModalOpen(true)
+    }
+  }
+
+  const handleVideoEnded = () => {
+    if (!activeEp) return
+    pushProgress(videoDurationSec || activeEp.durationSec, true)
+    if (!autoPlayNext) return
+    const idx = episodes.findIndex((ep) => ep.id === activeEp.id)
+    const nextEp = idx >= 0 ? episodes[idx + 1] : undefined
+    if (nextEp) {
+      handleSelectEpisode(nextEp)
     }
   }
 
@@ -109,6 +173,14 @@ export function PlayerPage() {
           : ep
       )
     )
+  }
+
+  const handleSubtitleApplied = (track: SubtitleTrack) => {
+    setSubtitles((prev) => {
+      const filtered = prev.filter((item) => item.lang !== track.lang)
+      return [...filtered, track]
+    })
+    setActiveSubLang(track.lang)
   }
 
   return (
@@ -176,18 +248,36 @@ export function PlayerPage() {
           <>
             <div className="relative aspect-[9/16] max-h-[65vh] w-full overflow-hidden bg-neutral-900">
               {canPlay ? (
-                <video
-                  key={activeEp.id}
-                  src={resolveMediaUrl(activeEp.videoUrl)}
-                  controls
-                  playsInline
-                  onTimeUpdate={(e) => pushProgress(e.currentTarget.currentTime)}
-                  onPause={(e) => pushProgress(e.currentTarget.currentTime, true)}
-                  onEnded={(e) =>
-                    pushProgress(e.currentTarget.duration || activeEp.durationSec, true)
-                  }
-                  className="h-full w-full object-cover"
-                />
+                <>
+                  <video
+                    ref={videoRef}
+                    key={activeEp.id}
+                    src={resolveMediaUrl(activeEp.videoUrl)}
+                    controls
+                    playsInline
+                    onLoadedMetadata={(e) => {
+                      e.currentTarget.playbackRate = playbackRate
+                      if (Number.isFinite(e.currentTarget.duration)) {
+                        setVideoDurationSec(e.currentTarget.duration)
+                      }
+                    }}
+                    onTimeUpdate={(e) => {
+                      const sec = e.currentTarget.currentTime
+                      setCurrentTime(sec)
+                      pushProgress(sec)
+                    }}
+                    onPause={(e) => pushProgress(e.currentTarget.currentTime, true)}
+                    onEnded={handleVideoEnded}
+                    className="h-full w-full object-cover"
+                  />
+                  {activeSubtitleText && (
+                    <div className="pointer-events-none absolute inset-x-3 bottom-14 flex justify-center">
+                      <span className="max-w-full rounded-lg bg-black/75 px-3 py-1.5 text-center text-xs font-medium leading-snug text-white shadow-lg backdrop-blur-sm">
+                        {activeSubtitleText}
+                      </span>
+                    </div>
+                  )}
+                </>
               ) : (
                 <div className="flex h-full flex-col items-center justify-center gap-3 bg-gradient-to-b from-neutral-900 to-black px-6 text-center">
                   <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-amber-500/15 text-amber-400">
@@ -212,7 +302,17 @@ export function PlayerPage() {
               )}
             </div>
 
-            <div className="px-4 pt-4">
+            <VideoSubtitleBar
+              tracks={subtitles}
+              activeLang={activeSubLang}
+              onChangeLang={setActiveSubLang}
+              playbackRate={playbackRate}
+              onChangeRate={setPlaybackRate}
+              autoPlayNext={autoPlayNext}
+              onToggleAutoNext={() => setAutoPlayNext((prev) => !prev)}
+            />
+
+            <div className="px-4 pt-3.5">
               <div className="rounded-xl border border-white/10 bg-neutral-900/70 p-3">
                 <div className="mb-1.5 flex items-center justify-between">
                   <span className="text-xs font-semibold text-white">本集台词 / 剧情片段</span>
@@ -222,7 +322,7 @@ export function PlayerPage() {
                     className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-300 hover:text-amber-200"
                   >
                     <Sparkles className="h-3 w-3" />
-                    出海改写
+                    AI 改写并载入字幕
                   </button>
                 </div>
                 <p className="text-xs leading-relaxed text-neutral-400">{activeEp.scriptText}</p>
@@ -252,6 +352,8 @@ export function PlayerPage() {
         open={localizeOpen}
         dramaTitle={drama?.title ?? ''}
         episode={activeEp}
+        videoDurationSec={videoDurationSec}
+        onSubtitleApplied={handleSubtitleApplied}
         onClose={() => setLocalizeOpen(false)}
       />
     </div>
