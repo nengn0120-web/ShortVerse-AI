@@ -8,7 +8,8 @@
 
 ### 1. To C 竖屏短剧观影与变现闭环
 - **发现页（`DiscoverPage`）**：短剧分类筛选（热门列表走 Redis 5 分钟缓存）、2 列竖屏海报瀑布流、**「继续观看」快捷续播卡片**、**「每日签到领 Coin」激励弹窗**。
-- ![Uploading 微信图片_20261229113711_12_338.png…]()
+<img width="495" height="924" alt="发现页" src="https://github.com/user-attachments/assets/c01f73fc-5801-4fc8-894e-3a56f5a161e0" />
+
 
 
 - **AI 语义搜剧**：支持自然语言描述口味（如“节奏快、女主清醒、复仇强反转”），调用 LLM 进行 JSON 结构化重排并生成**推荐理由气泡**；API 异常或未配置 Key 时自动降级为关键词匹配（`keyword_fallback`）。
